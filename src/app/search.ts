@@ -23,7 +23,7 @@ export async function searchWithBM25(keywords: string[], emails: Email[]) {
   const corpus = emails.map((email) => `${email.subject} ${email.body}`);
 
   // BM25 returns score array matching corpus order
-  const scores: number[] = (BM25 as any)(corpus, keywords);
+  const scores = BM25(corpus, keywords) as number[];
 
   // Map scores to emails, sort descending
   return scores
