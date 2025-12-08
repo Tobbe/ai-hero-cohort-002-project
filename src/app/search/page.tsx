@@ -1,7 +1,7 @@
 import { SideBar } from "@/components/side-bar";
 import { TopBar } from "@/components/top-bar";
+import { CHAT_LIMIT } from "@/lib/constants";
 import { loadChats, loadMemories } from "@/lib/persistence-layer";
-import { CHAT_LIMIT } from "../page";
 import { EmailList } from "./email-list";
 import { PerPageSelector } from "./per-page-selector";
 import { SearchInput } from "./search-input";
