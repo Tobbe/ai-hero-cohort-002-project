@@ -6,11 +6,7 @@ import { EmailList } from "./email-list";
 import { PerPageSelector } from "./per-page-selector";
 import { SearchInput } from "./search-input";
 import { SearchPagination } from "./search-pagination";
-import {
-  loadEmails,
-  loadOrGenerateEmbeddings,
-  searchWithBM25,
-} from "../search";
+import { loadEmails, loadOrGenerateEmbeddings, searchWithRRF } from "../search";
 
 export default async function SearchPage(props: {
   searchParams: Promise<{ q?: string; page?: string; perPage?: string }>;
@@ -26,10 +22,7 @@ export default async function SearchPage(props: {
 
   console.log("Email embeddings loaded:", embeddings.length);
 
-  const emailsWithScores = await searchWithBM25(
-    query.toLowerCase().split(" "),
-    allEmails
-  );
+  const emailsWithScores = await searchWithRRF(query, allEmails);
 
   // Transform emails to match the expected format
   const transformedEmails = emailsWithScores

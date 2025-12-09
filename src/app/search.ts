@@ -1,7 +1,7 @@
 import BM25 from "okapibm25";
 import fs from "fs/promises";
 import path from "path";
-import { embedMany } from "ai";
+import { embed, embedMany, cosineSimilarity } from "ai";
 import { google } from "@ai-sdk/google";
 
 export interface Email {
@@ -31,6 +31,71 @@ export async function searchWithBM25(keywords: string[], emails: Email[]) {
   return scores
     .map((score, idx) => ({ score, email: emails[idx] }))
     .sort((a, b) => b.score - a.score);
+}
+
+export async function searchWithEmbeddings(query: string, emails: Email[]) {
+  const emailEmbeddings = await loadOrGenerateEmbeddings(emails);
+
+  const { embedding: queryEmbedding } = await embed({
+    model: google.textEmbeddingModel("text-embedding-004"),
+    value: query,
+  });
+
+  const scoredEmails = emails.map((email) => {
+    const emailEmbedding = emailEmbeddings.find(
+      (embedding) => embedding.id === email.id
+    );
+
+    if (!emailEmbedding) {
+      throw new Error(
+        "Embedding not found for email " + email.id + ": " + email.subject
+      );
+    }
+
+    const score = cosineSimilarity(queryEmbedding, emailEmbedding.embedding);
+
+    return { email, score };
+  });
+
+  return scoredEmails.sort((a, b) => b.score - a.score);
+}
+
+export async function searchWithRRF(query: string, emails: Email[]) {
+  const keywords = query.toLowerCase().split(" ");
+  const bm25Ranking = await searchWithBM25(keywords, emails);
+  const embeddingsRanking = await searchWithEmbeddings(query, emails);
+
+  return reciprocalRankFusion([bm25Ranking, embeddingsRanking]);
+}
+
+const RRF_K = 60;
+
+export function reciprocalRankFusion(
+  rankings: { email: Email; score: number }[][]
+): { email: Email; score: number }[] {
+  const rrfScores = new Map<string, number>();
+  const emailMap = new Map<string, Email>();
+
+  // Process each ranking list (BM25 and embeddings)
+  rankings.forEach((ranking) => {
+    ranking.forEach((item, rank) => {
+      const currentScore = rrfScores.get(item.email.id) || 0;
+
+      // Position-based scoring: 1/(k+rank)
+      const contribution = 1 / (RRF_K + rank);
+      rrfScores.set(item.email.id, currentScore + contribution);
+
+      emailMap.set(item.email.id, item.email);
+    });
+  });
+
+  // Sort by combined RRF score descending
+  return Array.from(rrfScores.entries())
+    .sort(([, scoreA], [, scoreB]) => scoreB - scoreA)
+    .map(([emailId, score]) => ({
+      score,
+      email: emailMap.get(emailId)!,
+    }));
 }
 
 export async function loadEmails(): Promise<Email[]> {
